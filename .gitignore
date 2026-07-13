@@ -1,0 +1,61 @@
+# ---- Node / Next.js ----
+node_modules/
+.next/
+out/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+ENV/
+
+# ---- Secrets / local config ----
+.env
+.env.*
+!.env.example
+*.bak
+config.py.bak
+
+# ---- Challenge dataset (PHMAP-2023 competition data — not redistributed) ----
+train/data/
+test/data/
+labels.xlsx
+labels_spacecraft.xlsx
+
+# ---- Reports/slides live only under docs/ (avoid root duplicates) ----
+*.docx
+~$*
+/*.pdf
+/*.pptx
+!docs/*.pdf
+!docs/*.pptx
+
+# ---- Redundant auto-generated status notes (kept locally, not published) ----
+PROJECT_SUMMARY.md
+START_HERE.md
+RUN_NOW.md
+quick_start.md
+REAL_TIME_FEATURES.md
+DATABASE_INFO.md
+
+# ---- Databases ----
+*.db
+*.sqlite
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# NOTE: trained old_model_*.pkl files are intentionally committed
+# (small, ~0.8 MB total, and needed to run the app).
