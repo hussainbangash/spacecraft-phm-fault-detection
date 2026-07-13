@@ -6,6 +6,8 @@ machine-learning models served through a **FastAPI** backend and a **Next.js** d
 
 Built for the [JAXA / PHMAP-2023 Data Challenge](https://data.phmsociety.org/phmap-2023-data-challenge/).
 
+![PHM dashboard demo — entering sensor readings and getting a live fault diagnosis](docs/phm-demo.gif)
+
 ## Motivation
 
 The spacecraft thruster rig pressurizes water to 2 MPa and releases it through four
