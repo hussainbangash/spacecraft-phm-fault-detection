@@ -47,14 +47,28 @@ Hyperparameters were tuned with `GridSearchCV`. See the [full report](docs/Space
 
 ## Demo
 
-Training-set confusion matrices (bubble location and solenoid fault):
+The full-stack app running end-to-end — Next.js dashboard → FastAPI → 5 RandomForest
+models → PostgreSQL history.
+
+### Dashboard — live prediction
+
+A manual sensor reading classified as **Abnormal → Bubble Contamination (BP7)**, with
+prediction history loaded from the database.
+
+![PHM dashboard with a live prediction](docs/prediction-result.png)
+
+### Analytics dashboard
+
+Live charts over all stored predictions — status and abnormality distributions,
+predictions over time, and predictions by source.
+
+![Analytics dashboard](docs/analytics.png)
+
+### Training-set confusion matrices
 
 | Bubble location | Solenoid fault |
 |---|---|
 | ![Bubble location confusion matrix](conf_matrix_train_bubble_location.png) | ![Solenoid fault confusion matrix](conf_matrix_train_solenoid_fault.png) |
-
-> Add a screenshot/GIF of the running dashboard at `docs/demo.png` and it will render here:
-> `![demo](docs/demo.png)`
 
 ## Setup & how to run
 
