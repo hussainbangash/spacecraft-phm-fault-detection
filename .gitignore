@@ -24,7 +24,7 @@ ENV/
 *.bak
 config.py.bak
 
-# ---- Challenge dataset (PHMAP-2023 competition data — not redistributed) ----
+# ---- Challenge dataset (PHMAP-2023 competition data - not redistributed) ----
 train/data/
 test/data/
 labels.xlsx

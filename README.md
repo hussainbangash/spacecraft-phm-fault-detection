@@ -6,7 +6,7 @@ machine-learning models served through a **FastAPI** backend and a **Next.js** d
 
 Built for the [JAXA / PHMAP-2023 Data Challenge](https://data.phmsociety.org/phmap-2023-data-challenge/).
 
-![PHM dashboard demo — entering sensor readings and getting a live fault diagnosis](docs/phm-demo.gif)
+![PHM dashboard demo - entering sensor readings and getting a live fault diagnosis](docs/phm-demo.gif)
 
 ## Motivation
 
@@ -29,11 +29,11 @@ see a full diagnosis.
 Each uploaded case is reduced to per-sensor **mean + standard deviation** features, then
 routed through five models:
 
-1. **Normal vs Abnormal** — binary classifier
-2. **Abnormality type** — solenoid-valve fault vs bubble contamination
-3. **Bubble location** — one of 8 points (BP1–BP7, BV1)
-4. **Failed solenoid valve** — SV1–SV4
-5. **Opening ratio** — regression, 0–100 %
+1. **Normal vs Abnormal** - binary classifier
+2. **Abnormality type** - solenoid-valve fault vs bubble contamination
+3. **Bubble location** - one of 8 points (BP1–BP7, BV1)
+4. **Failed solenoid valve** - SV1–SV4
+5. **Opening ratio** - regression, 0–100 %
 
 ## Key results (validation)
 
@@ -49,10 +49,10 @@ Hyperparameters were tuned with `GridSearchCV`. See the [full report](docs/Space
 
 ## Demo
 
-The full-stack app running end-to-end — Next.js dashboard → FastAPI → 5 RandomForest
+The full-stack app running end-to-end - Next.js dashboard → FastAPI → 5 RandomForest
 models → PostgreSQL history.
 
-### Dashboard — live prediction
+### Dashboard - live prediction
 
 A manual sensor reading classified as **Abnormal → Bubble Contamination (BP7)**, with
 prediction history loaded from the database.
@@ -61,7 +61,7 @@ prediction history loaded from the database.
 
 ### Analytics dashboard
 
-Live charts over all stored predictions — status and abnormality distributions,
+Live charts over all stored predictions - status and abnormality distributions,
 predictions over time, and predictions by source.
 
 ![Analytics dashboard](docs/analytics.png)
@@ -75,7 +75,7 @@ predictions over time, and predictions by source.
 ## Setup & how to run
 
 > The 5 trained models (`old_model_*.pkl`) are included, so the app runs out of the box.
-> The raw PHMAP-2023 dataset is **not** redistributed here — download it from the
+> The raw PHMAP-2023 dataset is **not** redistributed here - download it from the
 > [challenge page](https://data.phmsociety.org/phmap-2023-data-challenge/) if you want to
 > retrain or test CSV uploads.
 
@@ -141,9 +141,9 @@ Full write-up (system, methodology, results, discussion):
 
 Academic project for the Big Data Management course, NTUT (IEECS):
 
-- **Muhammad Hussain Bangash** — [github.com/hussainbangash](https://github.com/hussainbangash)
+- **Muhammad Hussain Bangash** - [github.com/hussainbangash](https://github.com/hussainbangash)
 - **Sajid Hussain Ganie**
 
 ## License
 
-MIT — educational / demonstration project. Trained on the public PHMAP-2023 challenge data.
+MIT - educational / demonstration project. Trained on the public PHMAP-2023 challenge data.
