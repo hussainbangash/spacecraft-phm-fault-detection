@@ -1,89 +1,130 @@
-interface PredictionResult {
-  case_number: number | null
-  task1_normal_abnormal: number
-  task2_abnormality_type: number
-  task3_bubble_location: number
-  task4_failed_solenoid: number
-  task5_opening_ratio: number
-  confidence?: number
-}
+import {
+  abnormalityLabel,
+  bubbleLocationLabel,
+  isAbnormal,
+  severityOf,
+  solenoidLabel,
+  taskBreakdown,
+  SEVERITY_STYLES,
+  type PredictionResult,
+} from '../lib/phm'
+import { Stat } from './ui'
 
-interface ResultsDisplayProps {
-  prediction: PredictionResult
-}
-
-export default function ResultsDisplay({ prediction }: ResultsDisplayProps) {
-  const getTask1Status = () => {
-    return prediction.task1_normal_abnormal === 0 ? '✅ Normal' : '⚠️ Abnormal'
-  }
-
-  const getTask2Status = () => {
-    switch(prediction.task2_abnormality_type) {
-      case 0: return 'None'
-      case 2: return '🫧 Bubble Contamination'
-      case 3: return '⚙️ Solenoid Valve Fault'
-      default: return 'Unknown'
-    }
-  }
-
-  const getTask3Location = () => {
-    const locations = ['None', 'BP1', 'BP2', 'BP3', 'BP4', 'BP5', 'BP6', 'BP7', 'BV1']
-    return locations[prediction.task3_bubble_location] || 'Unknown'
-  }
-
-  const getTask4Solenoid = () => {
-    return prediction.task4_failed_solenoid === 0 ? 'None' : `SV${prediction.task4_failed_solenoid}`
-  }
-
-  const getStatusColor = () => {
-    if (prediction.task1_normal_abnormal === 0) return 'bg-green-500'
-    if (prediction.task2_abnormality_type === 2) return 'bg-blue-500'
-    return 'bg-red-500'
-  }
+/**
+ * Prediction readout.
+ *
+ * Restructured so the verdict is the first thing you see, then the three
+ * diagnostic details, then the raw per-task values for anyone checking the
+ * model output directly. Severity is carried by an explicit label as well as
+ * colour, so it does not rely on colour vision alone.
+ */
+export default function ResultsDisplay({ prediction }: { prediction: PredictionResult }) {
+  const severity = severityOf(prediction)
+  const style = SEVERITY_STYLES[severity]
+  const abnormal = isAbnormal(prediction)
+  const ratio = prediction.task5_opening_ratio
 
   return (
-    <div className="space-y-4">
-      <div className={`${getStatusColor()} text-white p-4 rounded-lg text-center font-bold text-xl`}>
-        {getTask1Status()}
+    <div className="space-y-5">
+      {/* Verdict */}
+      <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-4 ${style.chip}`}>
+        <div className="flex items-center gap-3">
+          <span className="relative flex h-3 w-3" aria-hidden="true">
+            {abnormal ? (
+              <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${style.dot}`} />
+            ) : null}
+            <span className={`relative inline-flex h-3 w-3 rounded-full ${style.dot}`} />
+          </span>
+          <div>
+            <p className="text-base font-bold">
+              {abnormal ? 'Fault detected' : 'System nominal'}
+            </p>
+            <p className="text-xs opacity-80">
+              {abnormal ? abnormalityLabel(prediction) : 'No abnormality in this telemetry window'}
+            </p>
+          </div>
+        </div>
+        <span className="rounded-full border border-current/30 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.12em]">
+          {style.label}
+        </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="bg-gray-50 p-4 rounded-lg">
-          <h3 className="font-semibold text-gray-700 mb-2">Abnormality Type</h3>
-          <p className="text-gray-900 font-bold">{getTask2Status()}</p>
-        </div>
+      {/* Diagnostic detail */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat
+          label="Bubble location"
+          value={bubbleLocationLabel(prediction)}
+          tone={prediction.task3_bubble_location > 0 ? 'warn' : 'default'}
+        />
+        <Stat
+          label="Failed solenoid"
+          value={solenoidLabel(prediction)}
+          tone={prediction.task4_failed_solenoid > 0 ? 'bad' : 'default'}
+        />
+        <Stat
+          label="Opening ratio"
+          value={`${ratio.toFixed(1)}%`}
+          tone={ratio > 0 && ratio < 100 ? 'warn' : 'default'}
+        />
+      </div>
 
-        <div className="bg-gray-50 p-4 rounded-lg">
-          <h3 className="font-semibold text-gray-700 mb-2">Bubble Location</h3>
-          <p className="text-gray-900 font-bold">{getTask3Location()}</p>
+      {/* Valve opening ratio is easier to read as a bar than a number alone. */}
+      <div>
+        <div className="flex items-center justify-between text-xs text-slate-500">
+          <span>Valve opening</span>
+          <span className="font-mono tabular-nums text-slate-400">{ratio.toFixed(1)}%</span>
         </div>
-
-        <div className="bg-gray-50 p-4 rounded-lg">
-          <h3 className="font-semibold text-gray-700 mb-2">Failed Solenoid</h3>
-          <p className="text-gray-900 font-bold">{getTask4Solenoid()}</p>
-        </div>
-
-        <div className="bg-gray-50 p-4 rounded-lg">
-          <h3 className="font-semibold text-gray-700 mb-2">Opening Ratio</h3>
-          <p className="text-gray-900 font-bold">{prediction.task5_opening_ratio.toFixed(1)}%</p>
+        <div
+          className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-ink-800"
+          role="meter"
+          aria-valuenow={Math.round(ratio)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Valve opening ratio"
+        >
+          <div
+            className={`h-full rounded-full transition-all duration-500 ${
+              ratio >= 100 ? 'bg-emerald-400' : ratio > 0 ? 'bg-amber-400' : 'bg-slate-600'
+            }`}
+            style={{ width: `${Math.max(0, Math.min(100, ratio))}%` }}
+          />
         </div>
       </div>
 
-      <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
-        <h4 className="font-semibold text-purple-800 mb-2">Task Breakdown:</h4>
-        <ul className="text-sm text-purple-700 space-y-1">
-          <li>• Task 1: {prediction.task1_normal_abnormal === 0 ? 'Normal' : 'Abnormal'}</li>
-          <li>• Task 2: Abnormality Type = {prediction.task2_abnormality_type}</li>
-          <li>• Task 3: Bubble Location = {prediction.task3_bubble_location}</li>
-          <li>• Task 4: Failed Solenoid = {prediction.task4_failed_solenoid}</li>
-          <li>• Task 5: Opening Ratio = {prediction.task5_opening_ratio.toFixed(1)}%</li>
-        </ul>
-      </div>
+      {/* Raw per-task output */}
+      <details className="group rounded-xl border border-ink-700/70 bg-ink-800/40">
+        <summary className="cursor-pointer list-none px-4 py-3 text-xs font-semibold uppercase tracking-[0.12em] text-slate-400 transition hover:text-slate-200">
+          Per-task model output
+          <span className="float-right text-slate-600 transition group-open:rotate-180">▾</span>
+        </summary>
+        <div className="border-t border-ink-700/70 px-4 py-3">
+          <dl className="space-y-2 text-sm">
+            {taskBreakdown(prediction).map((row) => (
+              <div key={row.task} className="flex items-baseline justify-between gap-3">
+                <dt className="text-slate-500">
+                  <span className="font-mono text-xs text-slate-600">{row.task}</span>{' '}
+                  <span className="text-slate-400">{row.name}</span>
+                </dt>
+                <dd className="font-mono text-sm text-slate-200">{row.value}</dd>
+              </div>
+            ))}
+            {prediction.case_number != null ? (
+              <div className="flex items-baseline justify-between gap-3 border-t border-ink-700/70 pt-2">
+                <dt className="text-slate-500">Case number</dt>
+                <dd className="font-mono text-sm text-slate-200">{prediction.case_number}</dd>
+              </div>
+            ) : null}
+            {prediction.confidence != null ? (
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-slate-500">Confidence</dt>
+                <dd className="font-mono text-sm text-slate-200">
+                  {(prediction.confidence * 100).toFixed(1)}%
+                </dd>
+              </div>
+            ) : null}
+          </dl>
+        </div>
+      </details>
     </div>
   )
 }
-
-
-
-
-

@@ -94,8 +94,30 @@ old_model_solenoid_ratio.pkl
 
 The errors like "password authentication failed" are just warnings - predictions will still work.
 
-### Issue: "numpy._core" error
-**Solution**: Already fixed! I've updated the code to handle this.
+### Issue: `No module named 'numpy._core'` on startup
+The backend logs `ERROR: could not unpickle the models` and `/health` reports
+`"models_loaded": false`, so every prediction returns a 500.
+
+**Cause**: the bundled `.pkl` models were serialised under **numpy 2.x**, which
+moved internals to `numpy._core`. Loading them under numpy 1.x fails. It is a
+dependency version problem, not a missing file.
+
+**Solution**: install numpy 2.x (now pinned in `backend/requirements.txt`):
+
+```bash
+pip install -r backend/requirements.txt
+# or directly:
+pip install "numpy>=2.0.0"
+```
+
+Check the fix with:
+
+```bash
+curl http://localhost:8000/health   # expects "models_loaded": true
+```
+
+The dashboard also shows this state directly: the header badge reads
+**Models not loaded** in amber when the API is up but its models are not.
 
 ## 🎨 Using the Application
 

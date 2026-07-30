@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
-import axios from 'axios'
+import { useCallback, useEffect, useState } from 'react'
+import { api, errorMessage } from '../lib/api'
+import { ABNORMALITY_TYPES, BUBBLE_LOCATIONS } from '../lib/phm'
+import { Alert, EmptyState, Skeleton } from './ui'
 
-interface Prediction {
+interface HistoryRow {
   id: number
   case_number: number | null
   task1: number
@@ -13,61 +15,118 @@ interface Prediction {
   source: string
 }
 
-export default function HistoryPanel() {
-  const [predictions, setPredictions] = useState<Prediction[]>([])
+function describe(row: HistoryRow): string {
+  if (row.task1 === 0) return 'No abnormality'
+  const type = ABNORMALITY_TYPES[row.task2] ?? 'Unknown fault'
+  if (row.task2 === 2) return `${type} at ${BUBBLE_LOCATIONS[row.task3] ?? row.task3}`
+  if (row.task2 === 3) return `${type} on SV${row.task4} (${row.task5.toFixed(1)}% open)`
+  return type
+}
+
+/** Relative time, so a long list scans quickly. */
+function timeAgo(iso: string): string {
+  const then = new Date(iso).getTime()
+  if (Number.isNaN(then)) return ''
+  const secs = Math.max(0, Math.round((Date.now() - then) / 1000))
+  if (secs < 60) return `${secs}s ago`
+  if (secs < 3600) return `${Math.floor(secs / 60)}m ago`
+  if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`
+  return new Date(iso).toLocaleDateString()
+}
+
+/**
+ * Recent predictions.
+ *
+ * Errors used to go only to console.log, so a failed fetch looked identical to
+ * an empty history. Now the failure is surfaced with a retry, and the loading
+ * state is a skeleton rather than the word "Loading...".
+ */
+export default function HistoryPanel({ refreshKey = 0 }: { refreshKey?: number }) {
+  const [rows, setRows] = useState<HistoryRow[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    fetchHistory()
-  }, [])
-
-  const fetchHistory = async () => {
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
     try {
-      const response = await axios.get('http://localhost:8000/api/predictions?limit=10')
-      setPredictions(response.data)
+      const { data } = await api.get<HistoryRow[]>('/api/predictions', { params: { limit: 10 } })
+      setRows(Array.isArray(data) ? data : [])
     } catch (err) {
-      console.error('Error fetching history:', err)
+      setError(errorMessage(err, 'Could not load history.'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
-  const getStatusLabel = (task1: number) => {
-    return task1 === 0 ? '✅ Normal' : '⚠️ Abnormal'
-  }
+  // Re-fetch when the parent signals a new prediction was made.
+  useEffect(() => {
+    void load()
+  }, [load, refreshKey])
 
   if (loading) {
-    return <div className="text-center py-4">Loading...</div>
-  }
-
-  if (predictions.length === 0) {
     return (
-      <div className="text-center py-4 text-gray-500">
-        No prediction history yet
+      <div className="space-y-2">
+        <Skeleton className="h-16" />
+        <Skeleton className="h-16" />
+        <Skeleton className="h-16" />
       </div>
     )
   }
 
+  if (error) {
+    return (
+      <Alert>
+        <p>{error}</p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="mt-2 rounded-lg border border-current/30 px-2.5 py-1 text-xs font-semibold transition hover:bg-white/5"
+        >
+          Retry
+        </button>
+      </Alert>
+    )
+  }
+
+  if (rows.length === 0) {
+    return <EmptyState title="No predictions yet" hint="Upload a CSV or run the sample values." />
+  }
+
   return (
-    <div className="space-y-2 max-h-96 overflow-y-auto">
-      {predictions.map((pred) => (
-        <div key={pred.id} className="bg-gray-50 p-3 rounded-lg hover:bg-gray-100 transition-colors">
-          <div className="flex justify-between items-start mb-2">
-            <span className="font-semibold text-sm">{getStatusLabel(pred.task1)}</span>
-            <span className="text-xs text-gray-500">{new Date(pred.created_at).toLocaleString()}</span>
-          </div>
-          <div className="text-xs text-gray-600 space-y-1">
-            {pred.task2 === 0 && <div>Type: None</div>}
-            {pred.task2 === 2 && <div>Type: Bubble Contamination (Loc: {pred.task3})</div>}
-            {pred.task2 === 3 && <div>Type: Solenoid Fault (SV{pred.task4}, {pred.task5.toFixed(1)}%)</div>}
-          </div>
-        </div>
-      ))}
-    </div>
+    <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
+      {rows.map((row) => {
+        const abnormal = row.task1 !== 0
+        return (
+          <li
+            key={row.id}
+            className="rounded-xl border border-ink-700/70 bg-ink-800/50 px-3 py-2.5 transition hover:border-ink-700 hover:bg-ink-800"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${abnormal ? 'bg-rose-400' : 'bg-emerald-400'}`}
+                  aria-hidden="true"
+                />
+                <span className="truncate text-sm font-medium text-slate-200">
+                  {abnormal ? 'Abnormal' : 'Normal'}
+                </span>
+              </span>
+              <time
+                dateTime={row.created_at}
+                title={new Date(row.created_at).toLocaleString()}
+                className="shrink-0 font-mono text-[11px] text-slate-500"
+              >
+                {timeAgo(row.created_at)}
+              </time>
+            </div>
+            <p className="mt-1 truncate pl-4 text-xs text-slate-500">
+              {describe(row)}
+              {row.case_number != null ? ` · case ${row.case_number}` : ''}
+            </p>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
-
-
-
-
-

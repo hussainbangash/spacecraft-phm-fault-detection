@@ -1,24 +1,21 @@
-import { useState, useEffect } from 'react'
-import axios from 'axios'
-import Head from 'next/head'
-import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
 import {
-  LineChart,
-  Line,
-  AreaChart,
-  Area,
-  PieChart,
-  Pie,
-  Cell,
-  BarChart,
   Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer
 } from 'recharts'
+import Layout from '../components/Layout'
+import { Alert, EmptyState, Panel, Skeleton, Stat } from '../components/ui'
+import { api, errorMessage } from '../lib/api'
 
 interface AnalyticsData {
   total: number
@@ -30,183 +27,236 @@ interface AnalyticsData {
   by_time: Array<{ time: string; count: number }>
 }
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8']
+/* Semantic colours: green reads as healthy, red as faulted. The old palette
+   assigned arbitrary blues/oranges, so "Normal" and "Abnormal" carried no meaning. */
+const STATUS_COLORS = { Normal: '#34d399', Abnormal: '#fb7185' } as const
+const TYPE_COLORS = { Bubble: '#fbbf24', Solenoid: '#f472b6' } as const
+
+/* Shared dark chart styling - Recharts defaults assume a light background. */
+const AXIS = { stroke: '#64748b', fontSize: 12 }
+const GRID = '#1e2a44'
+const TOOLTIP = {
+  contentStyle: {
+    background: '#0e1526',
+    border: '1px solid #1e2a44',
+    borderRadius: 12,
+    fontSize: 12,
+    color: '#e6ecf8',
+  },
+  itemStyle: { color: '#e6ecf8' },
+  labelStyle: { color: '#8b9ab8' },
+}
+
+const POLL_MS = 10_000
 
 export default function Analytics() {
-  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
+  const [data, setData] = useState<AnalyticsData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
-  const fetchAnalytics = async () => {
+  const load = useCallback(async () => {
     try {
-      const response = await axios.get('http://localhost:8000/api/analytics/stats')
-      setAnalytics(response.data)
-    } catch (error) {
-      console.error('Error fetching analytics:', error)
+      const res = await api.get<AnalyticsData>('/api/analytics/stats')
+      setData(res.data)
+      setError(null)
+    } catch (err) {
+      setError(errorMessage(err, 'Could not load analytics.'))
     } finally {
       setLoading(false)
     }
-  }
-
-  useEffect(() => {
-    fetchAnalytics()
-    const interval = setInterval(fetchAnalytics, 3000) // Refresh every 3 seconds
-    return () => clearInterval(interval)
   }, [])
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-purple-600 via-blue-600 to-purple-800 flex items-center justify-center">
-        <div className="text-white text-2xl">Loading analytics...</div>
-      </div>
-    )
-  }
+  useEffect(() => {
+    void load()
+    let id: ReturnType<typeof setInterval> | null = null
+    // Only poll while the tab is visible; a hidden tab polling every few seconds
+    // is wasted work on both the browser and the backend.
+    const start = () => {
+      if (id === null) id = setInterval(() => void load(), POLL_MS)
+    }
+    const stop = () => {
+      if (id !== null) {
+        clearInterval(id)
+        id = null
+      }
+    }
+    const onVisibility = () => {
+      if (document.hidden) stop()
+      else {
+        void load()
+        start()
+      }
+    }
+    if (!document.hidden) start()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [load])
 
-  const pieData = [
-    { name: 'Normal', value: analytics?.normal || 0 },
-    { name: 'Abnormal', value: analytics?.abnormal || 0 },
+  const statusData = [
+    { name: 'Normal', value: data?.normal ?? 0 },
+    { name: 'Abnormal', value: data?.abnormal ?? 0 },
   ]
-
   const typeData = [
-    { name: 'Bubble', value: analytics?.bubble || 0 },
-    { name: 'Solenoid', value: analytics?.solenoid || 0 },
+    { name: 'Bubble', value: data?.bubble ?? 0 },
+    { name: 'Solenoid', value: data?.solenoid ?? 0 },
   ]
-
-  const sourceData = Object.entries(analytics?.by_source || {}).map(([key, value]) => ({
-    name: key,
-    value
-  }))
+  const sourceData = Object.entries(data?.by_source ?? {}).map(([name, value]) => ({ name, value }))
+  const total = data?.total ?? 0
+  const faults = (data?.bubble ?? 0) + (data?.solenoid ?? 0)
+  const abnormalPct = total > 0 ? Math.round(((data?.abnormal ?? 0) / total) * 100) : 0
 
   return (
-    <>
-      <Head>
-        <title>Analytics Dashboard - PHM AI Agent</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-      </Head>
-
-      <main className="min-h-screen bg-gradient-to-br from-purple-600 via-blue-600 to-purple-800 p-8">
-        <div className="max-w-7xl mx-auto">
-          {/* Header */}
-          <div className="mb-8">
-            <Link href="/" className="text-white hover:underline mb-4 inline-block">← Back to Home</Link>
-            <h1 className="text-4xl font-bold text-white mb-2">
-              📊 Analytics Dashboard
-            </h1>
-            <p className="text-white/80">
-              Real-time insights and statistics from your predictions
-            </p>
-          </div>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-            <div className="bg-white/90 backdrop-blur-sm rounded-xl p-6 shadow-xl">
-              <h3 className="text-gray-600 font-semibold mb-2">Total Predictions</h3>
-              <p className="text-4xl font-bold text-purple-600">{analytics?.total || 0}</p>
-            </div>
-            <div className="bg-white/90 backdrop-blur-sm rounded-xl p-6 shadow-xl">
-              <h3 className="text-gray-600 font-semibold mb-2">Normal Operations</h3>
-              <p className="text-4xl font-bold text-green-600">{analytics?.normal || 0}</p>
-            </div>
-            <div className="bg-white/90 backdrop-blur-sm rounded-xl p-6 shadow-xl">
-              <h3 className="text-gray-600 font-semibold mb-2">Abnormal Cases</h3>
-              <p className="text-4xl font-bold text-red-600">{analytics?.abnormal || 0}</p>
-            </div>
-            <div className="bg-white/90 backdrop-blur-sm rounded-xl p-6 shadow-xl">
-              <h3 className="text-gray-600 font-semibold mb-2">Faults Detected</h3>
-              <p className="text-4xl font-bold text-orange-600">{(analytics?.solenoid || 0) + (analytics?.bubble || 0)}</p>
-            </div>
-          </div>
-
-          {/* Charts Grid */}
-          <div className="grid lg:grid-cols-2 gap-6">
-            {/* Pie Chart - Normal vs Abnormal */}
-            <div className="bg-white/90 backdrop-blur-sm rounded-xl p-6 shadow-xl">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">Operation Status Distribution</h2>
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                  >
-                    {pieData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-
-            {/* Pie Chart - Abnormality Types */}
-            <div className="bg-white/90 backdrop-blur-sm rounded-xl p-6 shadow-xl">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">Abnormality Type Distribution</h2>
-              <ResponsiveContainer width="100%" height={300}>
-                <PieChart>
-                  <Pie
-                    data={typeData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({ name, value }) => value > 0 ? `${name}: ${value}` : ''}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="value"
-                  >
-                    {typeData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index + 2 % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-
-            {/* Line Chart - Predictions Over Time */}
-            <div className="bg-white/90 backdrop-blur-sm rounded-xl p-6 shadow-xl">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">Predictions Over Time</h2>
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={analytics?.by_time || []}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis 
-                    dataKey="time" 
-                    angle={-45}
-                    textAnchor="end"
-                    height={80}
-                  />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  <Line type="monotone" dataKey="count" stroke="#8884d8" strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-
-            {/* Bar Chart - By Source */}
-            <div className="bg-white/90 backdrop-blur-sm rounded-xl p-6 shadow-xl">
-              <h2 className="text-xl font-bold text-gray-800 mb-4">Predictions by Source</h2>
-              <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={sourceData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="name" />
-                  <YAxis />
-                  <Tooltip />
-                  <Legend />
-                  <Bar dataKey="value" fill="#8884d8" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+    <Layout
+      title="Analytics"
+      description={`Aggregated results across every recorded prediction. Refreshes every ${POLL_MS / 1000}s while this tab is open.`}
+    >
+      {error ? (
+        <div className="mb-6">
+          <Alert>
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="mt-2 rounded-lg border border-current/30 px-2.5 py-1 text-xs font-semibold transition hover:bg-white/5"
+            >
+              Retry
+            </button>
+          </Alert>
         </div>
-      </main>
-    </>
+      ) : null}
+
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Total predictions" value={total} />
+            <Stat label="Normal" value={data?.normal ?? 0} tone="good" />
+            <Stat
+              label="Abnormal"
+              value={data?.abnormal ?? 0}
+              tone="bad"
+              hint={total > 0 ? `${abnormalPct}% of all runs` : undefined}
+            />
+            <Stat label="Faults localised" value={faults} tone="warn" />
+          </div>
+
+          {total === 0 ? (
+            <div className="mt-6">
+              <Panel title="No data yet">
+                <EmptyState
+                  title="Nothing has been predicted yet"
+                  hint="Run a prediction on the Diagnostics page and the charts will fill in."
+                />
+              </Panel>
+            </div>
+          ) : (
+            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+              <Panel title="Normal vs abnormal">
+                <ResponsiveContainer width="100%" height={280}>
+                  <PieChart>
+                    <Pie
+                      data={statusData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={58}
+                      outerRadius={92}
+                      paddingAngle={2}
+                      dataKey="value"
+                      stroke="none"
+                    >
+                      {statusData.map((entry) => (
+                        <Cell
+                          key={entry.name}
+                          fill={STATUS_COLORS[entry.name as keyof typeof STATUS_COLORS]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip {...TOOLTIP} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <ul className="mt-2 flex justify-center gap-5 text-xs">
+                  {statusData.map((s) => (
+                    <li key={s.name} className="flex items-center gap-2 text-slate-400">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ background: STATUS_COLORS[s.name as keyof typeof STATUS_COLORS] }}
+                      />
+                      {s.name}
+                      <span className="font-mono text-slate-300">{s.value}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+
+              <Panel title="Abnormality type">
+                <ResponsiveContainer width="100%" height={280}>
+                  <BarChart data={typeData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                    <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="name" tickLine={false} axisLine={false} {...AXIS} />
+                    <YAxis allowDecimals={false} tickLine={false} axisLine={false} {...AXIS} />
+                    <Tooltip {...TOOLTIP} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
+                    <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={72}>
+                      {typeData.map((entry) => (
+                        <Cell
+                          key={entry.name}
+                          fill={TYPE_COLORS[entry.name as keyof typeof TYPE_COLORS]}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </Panel>
+
+              <Panel title="Predictions over time">
+                <ResponsiveContainer width="100%" height={280}>
+                  <LineChart
+                    data={data?.by_time ?? []}
+                    margin={{ top: 8, right: 12, left: -20, bottom: 0 }}
+                  >
+                    <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="time" tickLine={false} axisLine={false} {...AXIS} minTickGap={24} />
+                    <YAxis allowDecimals={false} tickLine={false} axisLine={false} {...AXIS} />
+                    <Tooltip {...TOOLTIP} />
+                    <Line
+                      type="monotone"
+                      dataKey="count"
+                      stroke="#38bdf8"
+                      strokeWidth={2}
+                      dot={false}
+                      activeDot={{ r: 4, fill: '#38bdf8' }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </Panel>
+
+              <Panel title="By source">
+                {sourceData.length === 0 ? (
+                  <EmptyState title="No source breakdown yet" />
+                ) : (
+                  <ResponsiveContainer width="100%" height={280}>
+                    <BarChart data={sourceData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                      <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="name" tickLine={false} axisLine={false} {...AXIS} />
+                      <YAxis allowDecimals={false} tickLine={false} axisLine={false} {...AXIS} />
+                      <Tooltip {...TOOLTIP} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
+                      <Bar dataKey="value" fill="#818cf8" radius={[6, 6, 0, 0]} maxBarSize={72} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </Panel>
+            </div>
+          )}
+        </>
+      )}
+    </Layout>
   )
 }
-
-
-
-

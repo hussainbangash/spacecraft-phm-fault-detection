@@ -1,78 +1,102 @@
 import { useState } from 'react'
-import axios from 'axios'
+import { api, errorMessage } from '../lib/api'
+import { Button, Spinner } from './ui'
 
-export default function StreamingPanel() {
-  const [streaming, setStreaming] = useState(false)
-  const [status, setStatus] = useState<string>('')
-  const [progress, setProgress] = useState(0)
+/** Test cases shipped in the repo's test/data folder. */
+const TEST_FILES = [
+  'Case178.csv',
+  'Case179.csv',
+  'Case180.csv',
+  'Case181.csv',
+  'Case182.csv',
+] as const
 
-  const startStreaming = async (fileName?: string) => {
-    setStreaming(true)
-    setStatus('Starting real-time data stream...')
-    setProgress(0)
+type State = 'idle' | 'running' | 'done' | 'error'
 
+/**
+ * Replays a recorded telemetry case through the model to simulate a live feed.
+ *
+ * The file is now an explicit choice rather than a hidden random pick - picking
+ * at random made the demo unreproducible, since you could not tell which case
+ * produced a given result.
+ */
+export default function StreamingPanel({ onComplete }: { onComplete?: () => void }) {
+  const [file, setFile] = useState<string>(TEST_FILES[0])
+  const [state, setState] = useState<State>('idle')
+  const [message, setMessage] = useState('')
+
+  const run = async () => {
+    setState('running')
+    setMessage(`Streaming ${file}…`)
     try {
-      // Stream data from a test file
-      const testFiles = ['Case178.csv', 'Case179.csv', 'Case180.csv', 'Case181.csv', 'Case182.csv']
-      const fileToUse = fileName || testFiles[Math.floor(Math.random() * testFiles.length)]
-      
-      setStatus(`Streaming data from ${fileToUse}...`)
-      
-      const response = await axios.post(
-        `http://localhost:8000/api/stream/test-data/${fileToUse}`
+      const { data } = await api.post(`/api/stream/test-data/${file}`)
+      const n = data?.total_predictions
+      setState('done')
+      setMessage(
+        typeof n === 'number'
+          ? `Processed ${n} prediction${n === 1 ? '' : 's'} from ${file}.`
+          : `Finished streaming ${file}.`
       )
-      
-      setStatus(`Completed! Processed ${response.data.total_predictions} predictions`)
-      setProgress(100)
-      
-      // Reset after a moment
-      setTimeout(() => {
-        setStreaming(false)
-        setStatus('')
-        setProgress(0)
-      }, 3000)
-      
-    } catch (error: any) {
-      setStatus(`Error: ${error.response?.data?.detail || 'Failed to stream data'}`)
-      setStreaming(false)
+      onComplete?.()
+    } catch (err) {
+      setState('error')
+      setMessage(errorMessage(err, 'Could not stream the test data.'))
     }
   }
 
+  const tone =
+    state === 'error'
+      ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+      : state === 'done'
+        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+        : 'border-ink-700 bg-ink-800/50 text-slate-400'
+
   return (
-    <div className="space-y-4">
-      <div className="bg-gradient-to-r from-purple-50 to-blue-50 p-6 rounded-lg border-2 border-purple-200">
-        <h3 className="font-bold text-purple-800 mb-2">Real-Time Data Streaming</h3>
-        <p className="text-sm text-gray-700 mb-4">
-          Simulate real-time sensor data streaming and get instant predictions
-        </p>
-        
-        <button
-          onClick={() => startStreaming()}
-          disabled={streaming}
-          className="w-full bg-gradient-to-r from-purple-600 to-blue-600 text-white py-3 px-6 rounded-lg hover:from-purple-700 hover:to-blue-700 transition-all font-semibold disabled:opacity-50 disabled:cursor-not-allowed mb-2"
+    <div className="space-y-3">
+      <div>
+        <label
+          htmlFor="stream-file"
+          className="mb-1.5 block text-xs font-medium uppercase tracking-[0.12em] text-slate-500"
         >
-          {streaming ? '🔄 Processing...' : '▶️ Start Real-Time Stream'}
-        </button>
-        
-        <p className="text-xs text-gray-500 text-center">
-          Automatically selects random test file from test/data/ folder
-        </p>
-        
-        {status && (
-          <div className="mt-4">
-            <p className="text-sm text-gray-700">{status}</p>
-            {progress > 0 && (
-              <div className="w-full bg-gray-200 rounded-full h-2.5 mt-2">
-                <div 
-                  className="bg-blue-600 h-2.5 rounded-full transition-all duration-300"
-                  style={{ width: `${progress}%` }}
-                ></div>
-              </div>
-            )}
-          </div>
-        )}
+          Test case
+        </label>
+        <select
+          id="stream-file"
+          value={file}
+          onChange={(e) => setFile(e.target.value)}
+          disabled={state === 'running'}
+          className="w-full rounded-lg border border-ink-700 bg-ink-950/60 px-3 py-2 font-mono text-sm text-slate-100 outline-none transition focus:border-sky-500 disabled:opacity-50"
+        >
+          {TEST_FILES.map((f) => (
+            <option key={f} value={f}>
+              {f}
+            </option>
+          ))}
+        </select>
       </div>
+
+      <Button onClick={run} disabled={state === 'running'} className="w-full">
+        {state === 'running' ? (
+          <>
+            <Spinner className="h-4 w-4" /> Streaming…
+          </>
+        ) : (
+          'Start stream'
+        )}
+      </Button>
+
+      {message ? (
+        <p
+          role={state === 'error' ? 'alert' : 'status'}
+          className={`rounded-lg border px-3 py-2 text-xs ${tone}`}
+        >
+          {message}
+        </p>
+      ) : (
+        <p className="text-xs text-slate-600">
+          Replays a recorded case through the five model heads and records each result.
+        </p>
+      )}
     </div>
   )
 }
-

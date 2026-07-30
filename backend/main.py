@@ -34,17 +34,51 @@ model_bubble_location = None
 model_solenoid_fault = None
 model_solenoid_ratio = None
 
-try:
-    model_normal_abnormal = joblib.load(MODEL_PATHS['normal_abnormal'])
-    model_abnormality = joblib.load(MODEL_PATHS['abnormality'])
-    model_bubble_location = joblib.load(MODEL_PATHS['bubble_location'])
-    model_solenoid_fault = joblib.load(MODEL_PATHS['solenoid_fault'])
-    model_solenoid_ratio = joblib.load(MODEL_PATHS['solenoid_ratio'])
-    print("All models loaded successfully!")
-except Exception as e:
-    print(f"ERROR: Failed to load models: {e}")
-    print(f"Model paths: {MODEL_PATHS}")
-    print("Please ensure all .pkl files are in the project root directory")
+def _load_models() -> None:
+    """
+    Load the five task models.
+
+    Reports the two failure modes separately, because they need opposite fixes:
+    a missing .pkl file is a checkout problem, whereas an ImportError while
+    unpickling almost always means the installed numpy/scikit-learn is a
+    different major version than the one the models were saved with.
+    """
+    global model_normal_abnormal, model_abnormality, model_bubble_location
+    global model_solenoid_fault, model_solenoid_ratio
+
+    missing = [str(p) for p in MODEL_PATHS.values() if not p.exists()]
+    if missing:
+        print("ERROR: model files not found:")
+        for path in missing:
+            print(f"  - {path}")
+        print("Expected the .pkl files in the repository root. Re-clone or pull LFS objects.")
+        return
+
+    try:
+        model_normal_abnormal = joblib.load(MODEL_PATHS['normal_abnormal'])
+        model_abnormality = joblib.load(MODEL_PATHS['abnormality'])
+        model_bubble_location = joblib.load(MODEL_PATHS['bubble_location'])
+        model_solenoid_fault = joblib.load(MODEL_PATHS['solenoid_fault'])
+        model_solenoid_ratio = joblib.load(MODEL_PATHS['solenoid_ratio'])
+        print("All models loaded successfully!")
+    except ModuleNotFoundError as e:
+        # e.g. "No module named 'numpy._core'" - the pickles were written by
+        # numpy >= 2.0, so loading them under numpy 1.x fails here.
+        import numpy
+        import sklearn
+
+        print(f"ERROR: could not unpickle the models: {e}")
+        print(f"Installed numpy {numpy.__version__}, scikit-learn {sklearn.__version__}.")
+        print(
+            "This is a dependency version mismatch, not a missing file. "
+            "These models require numpy >= 2.0; reinstall with "
+            "`pip install -r backend/requirements.txt`."
+        )
+    except Exception as e:
+        print(f"ERROR: failed to load models: {type(e).__name__}: {e}")
+
+
+_load_models()
 
 # Define request/response models
 class SensorData(BaseModel):

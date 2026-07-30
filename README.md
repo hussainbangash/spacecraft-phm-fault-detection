@@ -101,6 +101,11 @@ npm install
 npm run dev              # serves http://localhost:3000
 ```
 
+The dashboard talks to `http://localhost:8000` by default. To point it at a
+backend somewhere else, copy `frontend/.env.example` to `frontend/.env.local`
+and set `NEXT_PUBLIC_API_URL`. A badge in the header shows whether that backend
+is reachable and whether its models loaded.
+
 ### 3. Retrain the models (optional)
 
 ```powershell
